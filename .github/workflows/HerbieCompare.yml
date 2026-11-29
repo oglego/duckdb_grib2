@@ -90,8 +90,8 @@ jobs:
         run: python3 -m unittest discover -s test/remote_read -v
       - name: Run the concurrency tests
         # Threads on separate connections in one process. Needs the python duckdb package at the version the extension is
-        # built for (the v2.0.0 DuckDB submodule), so keep this pin in step with the submodule.
-        run: uv run --no-project --with duckdb==2.0.0 python -m unittest discover -s test/concurrency -v
+        # built for (the v2.0.1 DuckDB submodule), so keep this pin in step with the submodule.
+        run: uv run --no-project --with duckdb==2.0.1 python -m unittest discover -s test/concurrency -v
       - name: Install comparison dependencies
         working-directory: test/herbie_compare
         run: uv sync --frozen

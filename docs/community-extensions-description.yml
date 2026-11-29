@@ -1,7 +1,8 @@
 # Draft descriptor for the DuckDB community-extensions repository.
 #
 # To publish: copy this file to extensions/grib2/description.yml in https://github.com/duckdb/community-extensions, replace
-# `ref` with the commit of this repository to publish, and open a pull request. See "Publishing" in docs/DESIGN.md.
+# `ref` with the commit of this repository to publish, and open a pull request. Follow that repository's
+# submission instructions.
 extension:
   name: grib2
   description: "Query GRIB2 weather data with SQL: list messages, and read decoded values at points or in bounding boxes, from local files or object storage such as NOAA's NBM and HRRR buckets"

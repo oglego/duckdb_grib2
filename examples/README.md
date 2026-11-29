@@ -23,17 +23,17 @@ supported meteorological data matrix (see [docs/SUPPORT.md](../docs/SUPPORT.md))
 - [uv](https://docs.astral.sh/uv/)
 - Network access to the NOAA HRRR S3 bucket
 - A release build of the extension whose version matches the pinned DuckDB
-  Python package (`2.0.0`)
+  Python package (`2.0.1`)
 
 From the repository root, build the matching extension:
 
 ```sh
-OVERRIDE_GIT_DESCRIBE=v2.0.0 make
+OVERRIDE_GIT_DESCRIBE=v2.0.1 make
 ```
 
 The override matters: without it, a source build identifies as a development
-version (for example, `v2.0.0-dev88614`) and cannot be loaded by the released
-`2.0.0` Python package.
+version (for example, `v2.0.1-dev88614`) and cannot be loaded by the released
+`2.0.1` Python package.
 
 Then, from this directory, install the example dependencies:
 

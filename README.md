@@ -2,8 +2,8 @@
 
 **Table of contents**
 
-- [DuckDB GRIB2 Extension](#duckdb-grib2-extension)
 - [What is this?](#what-is-this)
+  - [Examples](#examples)
 - [How do I get it?](#how-do-i-get-it)
   - [Building from source](#building-from-source)
 - [Example usage](#example-usage)

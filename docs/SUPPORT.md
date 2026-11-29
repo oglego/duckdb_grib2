@@ -81,7 +81,7 @@ Other message-level rules:
 | Scalar functions on BLOBs (`grib2_message_info`, `grib2_point_value`) | ✅ | |
 | Parallel decoding of one message | ❌ | Decoding is single-threaded. |
 | Column or filter pushdown | ❌ | All columns are produced even for `count(*)`. |
-| Skip decoding when no cells are selected | ❌ | A message is fully decoded even if a point falls outside the grid. |
+| Skip decoding when no cells are selected | ✅ | A message with no selected cell (every point outside its grid, or a box that misses it) is screened but its values are not decoded, so a decode-time error in such a message is not reported. |
 
 ## Platforms
 

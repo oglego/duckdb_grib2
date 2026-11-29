@@ -6,7 +6,7 @@ grib2_message_info and grib2_point_value together, and compare every result with
 extension, or in ecCodes when it is not thread-safe and the locking guard is missing, shows up as a wrong result, an
 error or a crash.
 
-Needs the Python ``duckdb`` package at the same version the extension is built for (``pip install duckdb==2.0.0``) and
+Needs the Python ``duckdb`` package at the same version the extension is built for (``pip install duckdb==2.0.1``) and
 the built extension (``make``). Without them the tests are skipped, unless GRIB2_REQUIRE_EXTENSION is set (CI), when
 they fail instead.
 
@@ -99,7 +99,7 @@ def setUpModule():
         import duckdb
     except ImportError:
         problem = (
-            "the python duckdb package is not installed (pip install duckdb==2.0.0, the version the extension targets)"
+            "the python duckdb package is not installed (pip install duckdb==2.0.1, the version the extension targets)"
         )
     if problem is None and not EXTENSION.exists():
         problem = f"extension not built: {EXTENSION}"

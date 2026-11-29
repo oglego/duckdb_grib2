@@ -106,6 +106,8 @@ newline) are all errors, so a failed download cannot pass as a file with no data
 
 ## Performance expectations
 
-Every selected message is decoded in full, even when the query requests one point or a small box. Spatial filters reduce
-the number of output rows, not the decode work. Remote reads can overlap when `grib2_io_threads` is greater than 1; value
-decoding remains single-threaded.
+Every message that contributes at least one row is decoded in full, even when the query requests one point or a small
+box. Spatial filters reduce the number of output rows, not the decode work. A message that contributes no row (every
+point falls outside its grid, or the box misses it) is still screened, but its values are not decoded, so a problem that
+only shows up while decoding is not reported for it. Remote reads can overlap when `grib2_io_threads` is greater than 1;
+value decoding remains single-threaded.

@@ -474,7 +474,6 @@ void FillPrefetch(Grib2ReadGlobalState &state) {
 	}
 }
 
-//! Read and decode the next message and work out which cells to emit
 //! Take over the message's grid and work out which cells the query wants. Depends only on the grid, so the selection is
 //! kept while consecutive messages share one.
 void SelectCells(const Grib2ReadBindData &bind_data, Grib2ReadGlobalState &state, Grib2Grid &grib_grid) {
@@ -512,6 +511,7 @@ void SelectCells(const Grib2ReadBindData &bind_data, Grib2ReadGlobalState &state
 	state.cell_position = 0;
 }
 
+//! Read and decode the next message and work out which cells to emit
 void LoadMessage(ClientContext &context, const Grib2ReadBindData &bind_data, Grib2ReadGlobalState &state) {
 	const char *function = "read_grib2";
 	const Grib2IndexRow &row = state.messages[state.message_position];
