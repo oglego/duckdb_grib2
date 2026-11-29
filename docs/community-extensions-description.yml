@@ -20,7 +20,7 @@ repo:
 
 docs:
   hello_world: |
-    -- Needed once, for https:// and s3:// paths
+    -- For https:// and s3:// paths: install httpfs once, and load it in each session
     INSTALL httpfs;
     LOAD httpfs;
     SET s3_region = 'us-east-1';
@@ -34,7 +34,8 @@ docs:
     -- NOAA's NBM bucket keeps a limited window of runs, so use yesterday's 00z run
     SET VARIABLE run_date = strftime(current_date - 1, '%Y%m%d');
 
-    -- 2 m temperature at one point for six forecast hours
+    -- 2 m temperature at one point for six forecast hours (forecast hour 1 is the one the extension's tests verify
+    -- against Herbie; other hours use the same grid and packing and are expected to work)
     SELECT valid_time, round(value, 1) AS kelvin
     FROM read_grib2('s3://noaa-nbm-grib2-pds/blend.' || getvariable('run_date') || '/00/core/blend.t00z.core.f00[1-6].co.grib2',
                     search := '^TMP:2 m above ground:\d+ hour fcst$',
@@ -45,8 +46,20 @@ docs:
     `grib2_index(path)` lists the messages in a GRIB2 file (using the `.idx` inventory next to it when there is one), and
     `read_grib2(path, ...)` returns decoded values in long format for the points (`points := [{'lat': ..., 'lon': ...}]`),
     bounding box (`bbox := [lon_min, lat_min, lon_max, lat_max]`) or whole grid you ask for. Messages are selected by number
-    (`message := ...`) or by a regular expression over the inventory text (`search := ...`). Only the bytes needed are read,
-    so a point from a 150 MB remote file reads about 2 MB.
+    (`message := ...`) or by a regular expression over the inventory text (`search := ...`). When an `.idx` inventory sits next to
+    the file and you select messages this way, only those messages are fetched: a point from one message of a 150 MB remote
+    file reads about 2 MB (plus the small `.idx`). Without an `.idx`, or with no message selection, more of the file is read.
 
     Supports the Lambert conformal, polar stereographic and Mercator grids of the NOAA National Blend of Models (NBM) and
-    the HRRR CONUS surface file, with packing templates 5.0, 5.2 and 5.3. Decoding is done by ecCodes. For more, see the [documentation](https://github.com/oglego/duckdb_grib2).
+    the HRRR CONUS surface file, with packing templates 5.0, 5.2 and 5.3. Decoding is done by ecCodes.
+
+    Regular latitude/longitude and Gaussian grids, which GFS, ECMWF and most other global files use, are not supported yet,
+    and neither are JPEG 2000, PNG or CCSDS packing. Unsupported messages fail with an error, although `grib2_index` can
+    still list them.
+
+    Use trusted files only, such as NOAA's own data. The extension checks each message's structure before ecCodes decodes
+    it, but ecCodes itself trusts its input, and a crash on a deliberately malformed file cannot be ruled out. Because
+    extensions run inside the DuckDB process, such a crash would end the session. Do not point it at files uploaded by
+    people you do not trust without sandboxing the process.
+
+    For more, see the [documentation](https://github.com/oglego/duckdb_grib2).
