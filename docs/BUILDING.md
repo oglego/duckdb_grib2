@@ -38,7 +38,7 @@ Create the git-ignored file `extension_config_local.cmake`:
 ```cmake
 duckdb_extension_load(httpfs
     GIT_URL https://github.com/duckdb/duckdb-httpfs
-    GIT_TAG a2485c0fd240cbddc0d467019f30201c9a46cf06
+    GIT_TAG f71cfdb4bff85b9e15b1f3b842d9aa395aff0167
 )
 ```
 
