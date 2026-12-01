@@ -5,7 +5,7 @@
 # submission instructions.
 extension:
   name: grib2
-  description: "Query GRIB2 weather data with SQL: list messages, and read decoded values at points or in bounding boxes, from local files or object storage such as NOAA's NBM and HRRR buckets"
+  description: "Query a supported subset of GRIB2 weather data (NOAA NBM and HRRR grids) with SQL: list messages, and read decoded values at points or in bounding boxes, from local files or object storage such as NOAA's NBM and HRRR buckets"
   version: 0.1.0
   language: C++
   build: cmake

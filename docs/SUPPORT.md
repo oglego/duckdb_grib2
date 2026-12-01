@@ -9,6 +9,26 @@ The tables follow the code: grids and scan order in `MakeGrid` (`src/include/gri
 in `ScreenMessage` and `SCREENED_PACKING_TEMPLATES` (`src/include/grib2_message.hpp`). Change this page in the same commit
 as either.
 
+**Scope.** `grib2` reads a deliberately narrow subset of GRIB2: three projected grid types and three packing templates,
+verified on NOAA NBM and HRRR. GRIB2 defines many more grid and packing templates, and ecCodes exposes many more keys
+than this extension returns. Anything outside the tables below is refused with an error rather than guessed at.
+
+## Will my file work?
+
+List the grid and packing of every message, then compare with the tables below. This does not decode any values:
+
+```sql
+SELECT message_number, grid_type, grid_template, packing_template, packing_type
+FROM grib2_index('path/to/file.grib2', details := true)
+WHERE grid_type IS NULL
+   OR grid_type NOT IN ('lambert', 'mercator', 'polar_stereographic')
+   OR packing_template NOT IN (0, 2, 3);
+```
+
+No rows means the grid types and packing templates are supported. It does not check earth shape or scan order (see
+the tables below); those are checked when `read_grib2` decodes the message, and an unsupported one fails with an error
+that names the problem.
+
 **Legend:** ✅ supported and tested · 🔒 refused on purpose (reason given) · ❌ not supported yet
 
 ## Grids (section 3)
@@ -78,6 +98,7 @@ Other message-level rules:
 | Local files, `http(s)://`, `s3://` (via httpfs) | ✅ | A 403 on a missing `.idx` is read as "no sidecar". |
 | Background prefetch (`grib2_io_threads`) | ✅ | |
 | `valid_time` | ✅ | From the `.idx` step when it has one, otherwise from the message. NULL when the reference time is not a run time (significance other than 0 or 1). In `read_grib2` and, with `details := true`, in `grib2_index`. |
+| Metadata beyond the documented columns | ❌ | Only the columns listed in [REFERENCE](REFERENCE.md) are returned. Other ecCodes keys (ensemble member, type of ensemble forecast, and so on) are not exposed. |
 | Scalar functions on BLOBs (`grib2_message_info`, `grib2_point_value`) | ✅ | |
 | Parallel decoding of one message | ❌ | Decoding is single-threaded. |
 | Column or filter pushdown | ❌ | All columns are produced even for `count(*)`. |

@@ -88,6 +88,9 @@ remote-read details.
 
 ## Supported data
 
+`grib2` reads a subset of GRIB2, not the whole standard. The [support matrix](docs/SUPPORT.md) has a query that checks
+your own file's grid and packing before you decode anything.
+
 Verified inputs are NBM forecast-hour-1 core products for CONUS, Alaska, Hawaii, Puerto Rico, and Guam, plus the HRRR
 CONUS surface file. Grids, packing templates and features are listed in the [support matrix](docs/SUPPORT.md), which
 marks each one as supported, refused on purpose, or not done yet. Anything outside it is refused with an error.
