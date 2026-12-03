@@ -47,6 +47,26 @@ static bool Accepted(const std::vector<uint8_t> &msg, std::string &error) {
 	return ScreenMessage(msg.data(), msg.size(), error);
 }
 
+//! Checks that a message is accepted. `what` is prefixed to the screening error on failure. The error is read only
+//! after Accepted has run: writing Check(Accepted(msg, error), "..." + error) reads `error` in an unspecified order
+//! relative to the call and reported empty or stale text.
+static void CheckAccepted(const std::vector<uint8_t> &msg, const std::string &what) {
+	std::string error;
+	const bool ok = Accepted(msg, error);
+	Check(ok, what + error);
+}
+
+//! Checks that a message is refused, and that the error mentions `expected` (when not empty).
+static void CheckRefused(const std::vector<uint8_t> &msg, const std::string &what, const std::string &expected = "") {
+	std::string error;
+	const bool ok = Accepted(msg, error);
+	Check(!ok, what + " was not refused");
+	if (!ok && !expected.empty()) {
+		Check(error.find(expected) != std::string::npos,
+		      what + ": expected an error mentioning '" + expected + "', got: " + error);
+	}
+}
+
 static size_t FindSection(const std::vector<uint8_t> &msg, int number) {
 	size_t pos = 16;
 	while (pos + 5 <= msg.size()) {
@@ -70,6 +90,9 @@ static std::vector<uint8_t> BuildSimplePacked(const std::vector<uint8_t> &base, 
                                               size_t payload_bytes) {
 	const size_t s5 = FindSection(base, 5), s6 = FindSection(base, 6), s7 = FindSection(base, 7);
 	std::vector<uint8_t> msg(base.begin(), base.begin() + s5);
+	// Section 6 keeps indicator 255 (no bitmap), so every grid point takes one coded value and the screen requires
+	// the grid point count to equal the declared value count. Make the grid (section 3, octets 7-10) match.
+	Put32(msg, FindSection(base, 3) + 6, values);
 	std::vector<uint8_t> section5(21, 0);
 	Put32(section5, 0, 21);
 	section5[4] = 5;
@@ -118,8 +141,8 @@ int main() {
 			const size_t length = static_cast<size_t>(ReadBigEndian64(file.data() + starts[index] + 8));
 			const std::vector<uint8_t> msg(file.begin() + starts[index], file.begin() + starts[index] + length);
 			std::string error;
-			Check(Accepted(msg, error),
-			      std::string(path) + " message " + std::to_string(index + 1) + " is valid but was refused: " + error);
+			CheckAccepted(msg,
+			              std::string(path) + " message " + std::to_string(index + 1) + " is valid but was refused: ");
 			messages++;
 			MessageSummary summary;
 			size_t needed = 0;
@@ -179,7 +202,6 @@ int main() {
 	}
 	{ // a data section too short for the group tables it claims
 		std::vector<uint8_t> msg = complex_spatial;
-		const size_t section5 = FindSection(complex_spatial, 5);
 		const size_t section7 = FindSection(msg, 7);
 		Put32(msg, section7, 5 + 8); // section 7 with an 8 byte payload
 		msg.resize(section7 + 5 + 8 + 4);
@@ -187,7 +209,6 @@ int main() {
 		for (int b = 0; b < 8; b++) {
 			msg[8 + b] = static_cast<uint8_t>(static_cast<uint64_t>(msg.size()) >> (8 * (7 - b)));
 		}
-		(void)section5;
 		std::string error;
 		Check(!Accepted(msg, error), "a section 7 too short for the group tables was not refused");
 	}
@@ -196,7 +217,7 @@ int main() {
 		Check(!masked.empty(), "cannot read test/data/masked_gu.grib2");
 		const size_t section6 = FindSection(masked, 6);
 		std::string error;
-		Check(Accepted(masked, error), "the masked fixture is valid: " + error);
+		CheckAccepted(masked, "the masked fixture is valid: ");
 		{ // the bitmap section length cut from 4663 to 55 bytes: the next 'section' starts inside the bitmap
 			std::vector<uint8_t> msg = masked;
 			Put32(msg, section6, 55);
@@ -245,7 +266,7 @@ int main() {
 		{ // extra bytes after the message (the first message in a buffer is used) are fine
 			std::vector<uint8_t> msg = masked;
 			msg.insert(msg.end(), masked.begin(), masked.end());
-			Check(Accepted(msg, error), "a message followed by another one was refused: " + error);
+			CheckAccepted(msg, "a message followed by another one was refused: ");
 		}
 		{ // a section number that does not exist
 			std::vector<uint8_t> msg = masked;
@@ -258,16 +279,15 @@ int main() {
 		Check(!base.empty(), "cannot read fixtures/nbm_msg.grib2");
 		const uint32_t values = 1000;
 		std::string error;
-		Check(Accepted(BuildSimplePacked(base, values, 8, values), error), "valid 5.0 message refused: " + error);
-		Check(Accepted(BuildSimplePacked(base, values, 12, values * 12 / 8), error),
-		      "valid 5.0 12-bit refused: " + error);
-		Check(Accepted(BuildSimplePacked(base, values, 0, 0), error), "constant-field 5.0 message refused: " + error);
+		CheckAccepted(BuildSimplePacked(base, values, 8, values), "valid 5.0 message refused: ");
+		CheckAccepted(BuildSimplePacked(base, values, 12, values * 12 / 8), "valid 5.0 12-bit refused: ");
+		CheckAccepted(BuildSimplePacked(base, values, 0, 0), "constant-field 5.0 message refused: ");
 		error.clear();
 		Check(!Accepted(BuildSimplePacked(base, values, 8, values - 1), error),
 		      "5.0 with a short data section accepted");
 		Check(error.find("too short") != std::string::npos, "unhelpful error for short 5.0 data: " + error);
-		Check(!Accepted(BuildSimplePacked(base, values, 65, values * 9), error), "5.0 with 65 bits per value accepted");
-		Check(!Accepted(BuildSimplePacked(base, 0xFFFFFFFFu, 64, 1024), error), "5.0 with 4 billion values accepted");
+		CheckRefused(BuildSimplePacked(base, values, 65, values * 9), "5.0 with 65 bits per value", "bits per value");
+		CheckRefused(BuildSimplePacked(base, 0xFFFFFFFFu, 64, 1024), "5.0 with 4 billion values", "limit");
 	}
 	{ // An explicit bitmap may not mark more cells as holding data than section 5 declares values for
 		for (const char *path : {"test/data/simple_bitmap.grib2", "test/data/masked_gu.grib2"}) {
@@ -276,7 +296,7 @@ int main() {
 			const size_t section5 = FindSection(valid, 5);
 			const size_t section6 = FindSection(valid, 6);
 			std::string error;
-			Check(Accepted(valid, error), std::string(path) + " is valid: " + error);
+			CheckAccepted(valid, std::string(path) + " is valid: ");
 			// The bitmap's set bits and the declared value count agree in the real file
 			uint32_t declared = ReadBigEndian32(&valid[section5 + 5]);
 			uint32_t grid_points = ReadBigEndian32(&valid[FindSection(valid, 3) + 6]);
@@ -305,7 +325,7 @@ int main() {
 		std::vector<uint8_t> msg = BuildSimplePacked(base, 1000, 8, 1000);
 		const size_t section5 = FindSection(msg, 5);
 		std::string error;
-		Check(Accepted(msg, error), "a 21-octet 5.0 section is accepted: " + error);
+		CheckAccepted(msg, "a 21-octet 5.0 section is accepted: ");
 		msg.erase(msg.begin() + section5 + 20); // section 5 is now 20 octets: cut the last one, fix both lengths
 		Put32(msg, section5, 20);
 		for (int b = 0; b < 8; b++) {
@@ -333,7 +353,7 @@ int main() {
 		const std::vector<uint8_t> multi = ReadFile("test/data/multi_field.grib2");
 		Check(!single.empty() && !multi.empty(), "cannot read the single-field or multi-field message");
 		std::string error;
-		Check(Accepted(single, error), "the single-field source message was refused: " + error);
+		CheckAccepted(single, "the single-field source message was refused: ");
 		error.clear();
 		Check(!Accepted(multi, error), "test/data/multi_field.grib2 was accepted");
 		Check(error.find("more than one field") != std::string::npos,
@@ -392,8 +412,8 @@ int main() {
 		const std::vector<uint8_t> explicit_bitmap = ReadFile("test/data/masked_gu.grib2");
 		Check(!none.empty() && !explicit_bitmap.empty(), "cannot read the bitmap indicator source messages");
 		std::string error;
-		Check(Accepted(none, error), "a message with no bitmap (255) was refused: " + error);
-		Check(Accepted(explicit_bitmap, error), "a message with an explicit bitmap (0) was refused: " + error);
+		CheckAccepted(none, "a message with no bitmap (255) was refused: ");
+		CheckAccepted(explicit_bitmap, "a message with an explicit bitmap (0) was refused: ");
 		for (const int indicator : {1, 100, 253, 254}) {
 			std::vector<uint8_t> msg = none;
 			msg[FindSection(msg, 6) + 5] = static_cast<uint8_t>(indicator);
@@ -413,6 +433,29 @@ int main() {
 			Check(!Accepted(msg, error), "a section 6 without an indicator octet was accepted");
 		}
 	}
+	{ // Without a bitmap (indicator 255) every grid point takes one coded value, so the declared number of values must
+	  // equal the number of grid points. Fewer would leave cells unset and more would be read past the grid.
+		const std::vector<uint8_t> none = ReadFile("fixtures/hrrr_msg90_csnow_simple_const.grib2");
+		Check(!none.empty(), "cannot read the no-bitmap source message");
+		const size_t section3 = FindSection(none, 3), section5 = FindSection(none, 5);
+		Check(section3 != 0 && section5 != 0 && none[FindSection(none, 6) + 5] == 255, "source message has no bitmap");
+		const uint32_t grid_points = ReadBigEndian32(&none[section3 + 6]);
+		CheckAccepted(none, "the no-bitmap source message is valid: ");
+		Check(ReadBigEndian32(&none[section5 + 5]) == grid_points, "source message declares one value per grid point");
+		for (const uint32_t declared : {grid_points - 1, grid_points + 1, uint32_t(0)}) {
+			std::vector<uint8_t> msg = none;
+			Put32(msg, section5 + 5, declared);
+			CheckRefused(msg,
+			             "no bitmap with " + std::to_string(declared) + " values for " + std::to_string(grid_points) +
+			                 " grid points",
+			             "grid has");
+		}
+		// Changing the grid size instead of the value count breaks the same equality
+		std::vector<uint8_t> msg = none;
+		Put32(msg, section3 + 6, grid_points + 1);
+		CheckRefused(msg, "no bitmap with a grid point count changed to " + std::to_string(grid_points + 1),
+		             "grid has");
+	}
 	{ // With complex packing the group lengths must add up to the declared number of values; fewer would leave the end
 	  // of the field unset
 		for (const char *path :
@@ -421,7 +464,7 @@ int main() {
 			Check(!valid.empty(), std::string("cannot read ") + path);
 			const size_t section5 = FindSection(valid, 5);
 			std::string error;
-			Check(Accepted(valid, error), std::string(path) + " is valid: " + error);
+			CheckAccepted(valid, std::string(path) + " is valid: ");
 			const uint32_t last = ReadBigEndian32(&valid[section5 + 42]); // true length of the last group
 			for (const uint32_t other : {last - 1, last + 1}) {
 				if (last == 0 && other == last - 1) {

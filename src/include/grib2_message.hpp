@@ -319,8 +319,10 @@ inline bool CheckDataRepresentation(const uint8_t *data, size_t size, const Mess
 		        ") that is not supported (only 0, an explicit bitmap, and 255, no bitmap)";
 		return false;
 	}
+	// section6_length >= 6 is guaranteed from here on: the indicator check above returns for anything shorter, so the
+	// section6[5] reads below are in bounds. Keep that check ahead of them.
 	// An explicit bitmap (indicator 0) carries one bit per grid point
-	if (section6_length >= 6 && section6[5] == 0 && (section6_length - 6) * 8 < summary.grid_points) {
+	if (section6[5] == 0 && (section6_length - 6) * 8 < summary.grid_points) {
 		error = "the bitmap is too short for the number of grid points";
 		return false;
 	}
