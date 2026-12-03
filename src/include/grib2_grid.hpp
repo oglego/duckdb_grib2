@@ -122,9 +122,11 @@ public:
 		const int64_t cj = static_cast<int64_t>(std::floor(fj + 0.5));
 		bool found = false;
 		// The grid is regular in projected space, so the nearest cell on the sphere is the rounded cell or one of
-		// its eight neighbours.
-		for (int64_t dj = -1; dj <= 1; dj++) {
-			for (int64_t di = -1; di <= 1; di++) {
+		// its neighbours (wider along the finer axis when grid spacing is strongly anisotropic).
+		const int64_t radius_i = dx < dy * 0.75 ? std::min<int64_t>(16, static_cast<int64_t>(std::ceil(dy / dx))) : 1;
+		const int64_t radius_j = dy < dx * 0.75 ? std::min<int64_t>(16, static_cast<int64_t>(std::ceil(dx / dy))) : 1;
+		for (int64_t dj = -radius_j; dj <= radius_j; dj++) {
+			for (int64_t di = -radius_i; di <= radius_i; di++) {
 				const int64_t i = ci + di;
 				const int64_t j = cj + dj;
 				if (i < 0 || j < 0 || i >= ni || j >= nj) {
@@ -160,8 +162,9 @@ public:
 		lon_min = WrapLongitude180(lon_min);
 
 		// Project the box outline. The image of a simply connected region is bounded by the image of its boundary, so
-		// the outline gives the grid window to scan.
-		const int samples = 64;
+		// the outline gives the grid window to scan. Keep the step at most ~1 degree so wide boxes at large radii do
+		// not sag inward past the 2-cell padding.
+		const int samples = std::max<int>(64, static_cast<int>(std::ceil(span)) + 1);
 		double min_fi = INFINITY;
 		double max_fi = -INFINITY;
 		double min_fj = INFINITY;

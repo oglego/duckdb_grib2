@@ -286,7 +286,7 @@ std::vector<std::vector<Grib2IndexRow>> IndexFiles(FileSystem &fs, const std::ve
 		}
 	};
 
-	const size_t workers = details ? 1 : std::max<size_t>(1, std::min<size_t>(max_parallel, paths.size()));
+	const size_t workers = std::max<size_t>(1, std::min<size_t>(max_parallel, paths.size()));
 	// The calling thread takes part, so one fewer thread is started. If the system refuses to start a thread (limits,
 	// memory), carry on with the threads that did start rather than letting std::system_error escape while joinable
 	// threads are alive, which would call std::terminate.

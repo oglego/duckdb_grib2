@@ -325,11 +325,16 @@ inline bool CheckDataRepresentation(const uint8_t *data, size_t size, const Mess
 		return false;
 	}
 	// Every set bit is a cell that takes the next coded value, so more set bits than coded values (the number of data
-	// points in section 5) would have the decoder read past the coded values
-	if (section6_length >= 6 && section6[5] == 0 &&
-	    CountSetBits(section6 + 6, summary.grid_points) > summary.data_points) {
+	// points in section 5) would have the decoder read past the coded values. Without a bitmap (indicator 255), every
+	// grid point takes one coded value.
+	if (section6[5] == 0 && CountSetBits(section6 + 6, summary.grid_points) > summary.data_points) {
 		error = "the bitmap marks more cells as holding data than the " + std::to_string(summary.data_points) +
 		        " values the data representation section declares";
+		return false;
+	}
+	if (section6[5] == 255 && summary.data_points != summary.grid_points) {
+		error = "the data representation section declares " + std::to_string(summary.data_points) +
+		        " values but the grid has " + std::to_string(summary.grid_points) + " points";
 		return false;
 	}
 	if (summary.data_template != 0 && summary.data_template != 2 && summary.data_template != 3) {
@@ -446,6 +451,7 @@ inline SectionParseResult ParseMessageSections(const uint8_t *data, size_t size,
 	}
 
 	size_t pos = 16;
+	bool seen_section1 = false;
 	while (true) {
 		if (pos + 5 > out.total_length) {
 			error = "the message ends before a data representation section";
@@ -472,6 +478,7 @@ inline SectionParseResult ParseMessageSections(const uint8_t *data, size_t size,
 		}
 		const uint8_t *section = data + pos;
 		if (number == 1 && length >= 19) {
+			seen_section1 = true;
 			out.year = static_cast<int>(ReadBigEndian16(section + 12));
 			out.month = section[14];
 			out.day = section[15];
@@ -485,7 +492,15 @@ inline SectionParseResult ParseMessageSections(const uint8_t *data, size_t size,
 			out.product_template = static_cast<int>(ReadBigEndian16(section + 7));
 			out.parameter_category = section[9];
 			out.parameter_number = section[10];
-		} else if (number == 5 && length >= 11) {
+		} else if (number == 5) {
+			if (length < 11) {
+				error = "section 5 has an invalid length " + std::to_string(length);
+				return SectionParseResult::INVALID;
+			}
+			if (!seen_section1 || out.grid_template < 0 || out.product_template < 0) {
+				error = "the message is missing a required identification, grid or product section";
+				return SectionParseResult::INVALID;
+			}
 			out.data_points = ReadBigEndian32(section + 5);
 			out.data_template = static_cast<int>(ReadBigEndian16(section + 9));
 			return SectionParseResult::OK;

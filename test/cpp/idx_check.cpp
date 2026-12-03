@@ -368,6 +368,36 @@ static void CheckSections() {
 	Check(ParseMessageSections(edition1, sizeof(edition1), summary, needed, error) == SectionParseResult::INVALID &&
 	          error.find("edition") != std::string::npos,
 	      "GRIB edition 1 is rejected");
+
+	// 14-digit reference time (d=YYYYMMDDHHMMSS) in .idx
+	IdxEntry sec_entry;
+	Check(ParseIdxLine("1:0:d=20261023001530:TMP:2 m above ground:1 hour fcst:", sec_entry, error),
+	      "d=YYYYMMDDHHMMSS is accepted");
+	Check(sec_entry.hour == 0 && sec_entry.minute == 15, "d=YYYYMMDDHHMMSS hour and minute");
+	Check(!ParseIdxLine("1:0:d=20261023001560:TMP:2 m above ground:1 hour fcst:", sec_entry, error),
+	      "d=YYYYMMDDHHMMSS with second=60 is rejected");
+
+	// Message missing Section 3 before Section 5 must be rejected by ParseMessageSections
+	uint8_t missing_s3[64] = {0};
+	std::memcpy(missing_s3, "GRIB", 4);
+	missing_s3[7] = 2;
+	missing_s3[15] = 64; // total_length = 64
+	// Section 1 at offset 16, length 21
+	missing_s3[19] = 21;
+	missing_s3[20] = 1;
+	missing_s3[28] = 2026 >> 8;
+	missing_s3[29] = 2026 & 0xff;
+	missing_s3[30] = 10;
+	missing_s3[31] = 23;
+	// Section 4 at offset 37, length 11
+	missing_s3[40] = 11;
+	missing_s3[41] = 4;
+	// Section 5 at offset 48, length 12
+	missing_s3[51] = 12;
+	missing_s3[52] = 5;
+	std::memcpy(missing_s3 + 60, "7777", 4);
+	Check(ParseMessageSections(missing_s3, sizeof(missing_s3), summary, needed, error) == SectionParseResult::INVALID,
+	      "message missing section 3 before section 5 is rejected");
 }
 
 int main() {

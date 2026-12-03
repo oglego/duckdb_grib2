@@ -151,9 +151,8 @@ void IndexFile(FileSystem &fs, const std::string &path, bool use_idx, bool detai
 //! Index several files, up to max_parallel at a time. Reading the index of a remote file is mostly waiting for round
 //! trips, so doing several at once is much faster than one after another. The result has one entry per path, in the
 //! order of `paths`, whatever order the work finished in. An error from any file is rethrown after all have finished.
-//! With `details` the files are done one at a time, because that path calls into ecCodes. With max_parallel = 1 no
-//! thread is started and everything runs on the calling thread. When `context` is given, a cancelled query stops
-//! between messages.
+//! With max_parallel = 1 no thread is started and everything runs on the calling thread. When `context` is given, a
+//! cancelled query stops between messages.
 std::vector<std::vector<Grib2IndexRow>> IndexFiles(FileSystem &fs, const std::vector<std::string> &paths, bool use_idx,
                                                    bool details, bool verify_ends, idx_t max_parallel,
                                                    ClientContext *context = nullptr);

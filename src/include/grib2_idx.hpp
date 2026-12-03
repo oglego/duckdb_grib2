@@ -256,15 +256,17 @@ inline bool ParseIdxLine(const std::string &raw_line, IdxEntry &out, std::string
 	}
 
 	const std::string &date = fields[2];
-	if (date.compare(0, 2, "d=") != 0 || (date.size() != 10 && date.size() != 12 && date.size() != 14)) {
+	if (date.compare(0, 2, "d=") != 0 ||
+	    (date.size() != 10 && date.size() != 12 && date.size() != 14 && date.size() != 16)) {
 		error = "invalid reference time '" + date + "' (expected d=YYYYMMDDHH)";
 		return false;
 	}
-	int64_t year = 0, month = 0, day = 0, hour = 0, minute = 0;
+	int64_t year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
 	if (!IdxParseDigits(date.substr(2, 4), year) || !IdxParseDigits(date.substr(6, 2), month) ||
 	    !IdxParseDigits(date.substr(8, 2), day) || (date.size() >= 12 && !IdxParseDigits(date.substr(10, 2), hour)) ||
-	    (date.size() >= 14 && !IdxParseDigits(date.substr(12, 2), minute)) || year < 1 || month < 1 || month > 12 ||
-	    day < 1 || day > IdxDaysInMonth(year, month) || hour > 23 || minute > 59) {
+	    (date.size() >= 14 && !IdxParseDigits(date.substr(12, 2), minute)) ||
+	    (date.size() >= 16 && !IdxParseDigits(date.substr(14, 2), second)) || year < 1 || month < 1 || month > 12 ||
+	    day < 1 || day > IdxDaysInMonth(year, month) || hour > 23 || minute > 59 || second > 59) {
 		error = "invalid reference time '" + date + "'";
 		return false;
 	}

@@ -241,9 +241,11 @@ inline Grib2Grid MakeGrid(codes_handle *h, const char *function) {
 		throw NotImplementedException(std::string(function) + ": shape of the earth " + std::to_string(shape_of_earth) +
 		                              " is not supported yet (spherical only)");
 	}
-	// RawValueIndex() assumes i increases east, j increases north and rows are stored consecutively
+	// RawValueIndex() assumes i increases east, j increases north, rows are stored consecutively, and no staggered
+	// scanning-mode flags (low 4 bits of Code Table 3.4) are set
+	const optional<int64_t> scanning_mode = Grib2OptionalLong(h, "scanningMode");
 	if (Grib2LongKey(h, "iScansNegatively", function) != 0 || Grib2LongKey(h, "jScansPositively", function) != 1 ||
-	    Grib2LongKey(h, "jPointsAreConsecutive", function) != 0) {
+	    Grib2LongKey(h, "jPointsAreConsecutive", function) != 0 || (scanning_mode && (*scanning_mode & 0x0F) != 0)) {
 		throw NotImplementedException(std::string(function) + ": this scanning mode is not supported yet");
 	}
 

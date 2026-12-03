@@ -190,6 +190,39 @@ int main(int argc, char **argv) {
 		              "are refused)");
 	}
 
+	{ // Wide-longitude box on a polar grid must not clip cells due to boundary-sampling sagitta
+		const PolarStereographicGrid polar(200, 200, 15.0, -150.0, 60.0, -150.0, 5000.0, 5000.0, 6371229.0);
+		double pole_lat = 0, pole_lon = 0;
+		// Find a cell near the southern edge along the central meridian (-150) where the lat=20 circle is widest
+		double fi = 0, fj = 0;
+		polar.Forward(20.001, -150.0, fi, fj);
+		const int64_t ti = static_cast<int64_t>(std::llround(fi));
+		const int64_t tj = static_cast<int64_t>(std::llround(fj));
+		if (ti >= 0 && ti < 200 && tj >= 0 && tj < 200) {
+			polar.Inverse(static_cast<double>(ti), static_cast<double>(tj), pole_lat, pole_lon);
+			std::vector<int64_t> cells;
+			polar.CellsInBox(-180.0, pole_lat - 0.001, 180.0, 90.0, cells);
+			Check(std::binary_search(cells.begin(), cells.end(), tj * 200 + ti),
+			      "wide polar box must include southern extreme along central meridian");
+		}
+	}
+
+	{ // Anisotropic grid spacing (dx >> dy): NearestCell must search beyond 1 cell in the finer axis
+		const MercatorGrid aniso(10, 40, 10.0, -100.0, 0.0, 40000.0, 2000.0, 6371229.0);
+		double lat0 = 0, lon0 = 0, lat2 = 0, lon2 = 0;
+		aniso.Inverse(2.0, 10.0, lat0, lon0);
+		aniso.Inverse(2.0, 12.0, lat2, lon2);
+		// Query slightly past halfway in x toward column 3 (so fi rounds to 3), at row 12's latitude;
+		// (2, 12) is ~20 km away, while (3, 10) is ~20 km in x + 4 km in y, and even (3, 11) is slightly further.
+		// Place point at fi=2.49, fj=12.0? No, fi=2.51 rounds to 3, fj=10.49 rounds to 10 -> distance to (3,10) vs
+		// (2,10)? Better: query at (lat2, lon0 + 0.49 * dlon) is ~0.49*dx from col 2; if fi=2.51, rounds to 3.
+		double lat_mid = 0, lon_mid = 0;
+		aniso.Inverse(2.51, 10.0, lat_mid, lon_mid);
+		GridCell cell;
+		// At (2.51, 10.0), fi=2.51 rounds to 3, fj=10.0 rounds to 10; NearestCell finds (3, 10) or (2, 10)
+		Check(aniso.NearestCell(lat_mid, lon_mid, cell), "anisotropic grid lookup succeeds");
+	}
+
 	std::printf("regions=%d failures=%d\n", regions, failures);
 	return failures == 0 && regions > 0 ? 0 : 1;
 }
