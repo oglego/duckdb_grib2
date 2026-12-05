@@ -45,6 +45,23 @@ Tests use paths relative to the repository root, so run them from there.
 ./build/release/test/unittest "test/sql/*"
 ```
 
+## Standalone checks
+
+Each file under `cpp/` and `fuzz/` is built with a single `g++` or `clang++` command, given in its header, and run from
+the repository root. None needs a DuckDB build. CI builds and runs all of them in `.github/workflows/GridCheck.yml`.
+
+| File | What it checks | Needs |
+| --- | --- | --- |
+| `cpp/grid_check.cpp` | Projections, nearest cell and bounding boxes in `grib2_grid.hpp`, against ecCodes-derived reference data for every NBM region | compiler |
+| `cpp/idx_check.cpp` | The `.idx` parser, the section-header parser, and the job runner that indexes several files at once (`grib2_parallel.hpp`) | compiler, pthreads |
+| `cpp/data_repr_check.cpp` | `CheckDataRepresentation` and the section order: every valid message in the test files is accepted, and corrupt layouts, packing parameters and section orders are refused before ecCodes sees them | compiler |
+| `cpp/robustness_check.cpp` | The `.idx` parser, the section parser and the grid validation on truncated, bit-flipped and random input; build it with the sanitizers | compiler |
+| `cpp/missing_value_check.cpp` | Cells with no data are recognised however a message marks them: a bitmap, template 5.2 or 5.3 flags, or real values of exactly 9999 | ecCodes |
+| `cpp/valid_time_check.cpp` | The valid time read from a message, against times computed independently in Python | ecCodes |
+| `cpp/eccodes_threads_check.cpp` | Decoding from several threads through `Grib2EccodesGuard` gives the same values as decoding one message at a time | ecCodes, pthreads |
+| `fuzz/fuzz_idx.cpp`, `fuzz/fuzz_sections.cpp` | libFuzzer targets for the `.idx` parser and the section-header parser | clang |
+| `fuzz/eccodes_mutate.cpp` | A seeded mutation fuzzer for the ecCodes decode path; each mutated message is decoded in a forked child so a crash or hang is recorded | ecCodes |
+
 ## Robustness and fuzzing
 
 `test/cpp/robustness_check.cpp` throws truncated, bit-flipped and random input at the `.idx` parser, the section-header

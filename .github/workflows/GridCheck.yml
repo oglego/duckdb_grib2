@@ -2,7 +2,7 @@
 # Builds and runs the standalone C++ checks. They need only a C++ compiler: the reference data they compare against is
 # committed under test/data/.
 #   grid_check: src/include/grib2_grid.hpp (projections, nearest cell, boxes)
-#   idx_check:  src/include/grib2_idx.hpp and grib2_message.hpp (.idx parser, section headers)
+#   idx_check:  grib2_idx.hpp, grib2_message.hpp, grib2_parallel.hpp (.idx parser, section headers, job runner)
 #   robustness_check: the same parsers and the grid validation on truncated, mutated and random input, built with
 #               AddressSanitizer and UndefinedBehaviorSanitizer so a memory error fails the run
 #   data_repr_check: src/include/grib2_message.hpp CheckDataRepresentation on every fixture (valid messages accepted,
@@ -41,7 +41,7 @@ jobs:
       - name: Run grid check
         run: ./grid_check
       - name: Build idx check
-        run: g++ -std=c++17 -O2 -Wall -Wextra -I src/include test/cpp/idx_check.cpp -o idx_check
+        run: g++ -std=c++17 -O2 -Wall -Wextra -pthread -I src/include test/cpp/idx_check.cpp -o idx_check
       - name: Run idx check
         run: ./idx_check
       - name: Build robustness check (ASan + UBSan)

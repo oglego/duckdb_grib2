@@ -13,17 +13,14 @@
 #include "grib2_codes.hpp"
 #include "grib2_idx.hpp"
 #include "grib2_message.hpp"
+#include "grib2_parallel.hpp"
 #include "grib2_valid_time.hpp"
 
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/types/time.hpp"
 
 #include <algorithm>
-#include <atomic>
-#include <exception>
 #include <string>
-#include <system_error>
-#include <thread>
 #include <vector>
 
 namespace duckdb {
@@ -270,43 +267,8 @@ std::vector<std::vector<Grib2IndexRow>> IndexFiles(FileSystem &fs, const std::ve
                                                    bool details, bool verify_ends, idx_t max_parallel,
                                                    ClientContext *context) {
 	std::vector<std::vector<Grib2IndexRow>> results(paths.size());
-	std::vector<std::exception_ptr> errors(paths.size());
-	std::atomic<size_t> next(0);
-	const auto work = [&]() {
-		while (true) {
-			const size_t i = next.fetch_add(1);
-			if (i >= paths.size()) {
-				return;
-			}
-			try {
-				IndexFile(fs, paths[i], use_idx, details, results[i], verify_ends, context);
-			} catch (...) {
-				errors[i] = std::current_exception();
-			}
-		}
-	};
-
-	const size_t workers = std::max<size_t>(1, std::min<size_t>(max_parallel, paths.size()));
-	// The calling thread takes part, so one fewer thread is started. If the system refuses to start a thread (limits,
-	// memory), carry on with the threads that did start rather than letting std::system_error escape while joinable
-	// threads are alive, which would call std::terminate.
-	std::vector<std::thread> threads;
-	for (size_t t = 1; t < workers; t++) {
-		try {
-			threads.emplace_back(work);
-		} catch (const std::system_error &) {
-			break;
-		}
-	}
-	work();
-	for (auto &thread : threads) {
-		thread.join();
-	}
-	for (const auto &error : errors) {
-		if (error) {
-			std::rethrow_exception(error);
-		}
-	}
+	RunJobsInOrder(paths.size(), static_cast<size_t>(max_parallel),
+	               [&](size_t i) { IndexFile(fs, paths[i], use_idx, details, results[i], verify_ends, context); });
 	return results;
 }
 

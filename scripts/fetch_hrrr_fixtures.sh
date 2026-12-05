@@ -3,7 +3,7 @@
 #
 # What it fetches (the committed fixtures, under the same names, see fixtures/README.md "HRRR provenance"):
 #   1. fixtures/hrrr_msg90_csnow_simple_const.grib2    message 90, CSNOW, template 5.0, a constant field
-#   2. fixtures/hrrr_msg166_icec_spatial.grib2         message 166, ICEC, template 5.3, a constant field
+#   2. fixtures/hrrr_msg166_icec_spatial.grib2         message 166, ICEC, template 5.3, two values (0 and 1)
 #   3. fixtures/hrrr_msg70_snod_spatial.grib2          message 70, SNOD, template 5.3, real data
 #   4. optionally, a simple-packing message with real data when one is small enough. This one is NOT committed: the
 #      repo has no real varying field with template 5.0 (see fixtures/README.md).

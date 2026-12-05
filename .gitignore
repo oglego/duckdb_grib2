@@ -14,6 +14,9 @@ fixtures/nbm/
 # Local-only build config (adds httpfs for testing remote files); see the README
 extension_config_local.cmake
 
+# Output written to the working directory by examples/struct_pack.py
+duckdb_grib2.csv
+
 # Python caches and test output
 __pycache__/
 *.pyc

@@ -1,20 +1,26 @@
-// Standalone check of src/include/grib2_idx.hpp and src/include/grib2_message.hpp.
+// Standalone check of src/include/grib2_idx.hpp, src/include/grib2_message.hpp and src/include/grib2_parallel.hpp.
 //
 // Build and run from the repository root:
-//   g++ -std=c++17 -O2 -I src/include test/cpp/idx_check.cpp -o /tmp/idx_check && /tmp/idx_check
+//   g++ -std=c++17 -O2 -pthread -I src/include test/cpp/idx_check.cpp -o /tmp/idx_check && /tmp/idx_check
 //
 // Reference data comes from test/data/generate_message_reference.py (an independent regex implementation of the
 // .idx format, and ecCodes for the message sections).
 
 #include "grib2_idx.hpp"
 #include "grib2_message.hpp"
+#include "grib2_parallel.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace duckdb;
@@ -400,6 +406,95 @@ static void CheckSections() {
 	      "message missing section 3 before section 5 is rejected");
 }
 
+//! Runs RunJobsInOrder over `count` jobs. A job whose index is in `failing` throws "job <index>"; `sleep_ms[index]`
+//! (when listed) delays a job before it runs or throws. Returns the message of the exception that came out ("" when
+//! none did) and fills `ran` with the indices that started.
+static std::string RunJobs(size_t count, size_t max_parallel, const std::vector<size_t> &failing,
+                           const std::vector<std::pair<size_t, int>> &sleep_ms, std::vector<size_t> &ran,
+                           int default_sleep_ms = 0) {
+	std::mutex lock;
+	try {
+		RunJobsInOrder(count, max_parallel, [&](size_t i) {
+			{
+				std::lock_guard<std::mutex> guard(lock);
+				ran.push_back(i);
+			}
+			int sleep = default_sleep_ms;
+			for (const auto &entry : sleep_ms) {
+				if (entry.first == i) {
+					sleep = entry.second;
+				}
+			}
+			if (sleep > 0) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(sleep));
+			}
+			if (std::find(failing.begin(), failing.end(), i) != failing.end()) {
+				throw std::runtime_error("job " + std::to_string(i));
+			}
+		});
+	} catch (const std::exception &e) {
+		return e.what();
+	}
+	return "";
+}
+
+static void CheckRunJobs() {
+	std::vector<size_t> ran;
+
+	// Nothing to do, and a thread count of zero
+	Check(RunJobs(0, 4, {}, {}, ran).empty() && ran.empty(), "no jobs run no job");
+	ran.clear();
+	Check(RunJobs(3, 0, {}, {}, ran).empty() && ran.size() == 3, "a thread count of zero still runs the jobs");
+
+	// One thread, no failure: every job runs, in order
+	ran.clear();
+	Check(RunJobs(10, 1, {}, {}, ran).empty(), "no error without a failing job");
+	bool in_order = ran.size() == 10;
+	for (size_t i = 0; i < ran.size(); i++) {
+		in_order = in_order && ran[i] == i;
+	}
+	Check(in_order, "one thread runs every job in order");
+
+	// One thread: the jobs after the failing one are skipped. This is the default for read_grib2 and grib2_index, where
+	// a failure used to be reported only after every remaining file had been indexed.
+	ran.clear();
+	Check(RunJobs(10, 1, {3}, {}, ran) == "job 3", "the failing job's error is rethrown");
+	Check(ran.size() == 4 && ran.back() == 3,
+	      "jobs after the failing one are not started (ran " + std::to_string(ran.size()) + " of 10)");
+
+	// One thread, two failures: the first one wins and the second never runs
+	ran.clear();
+	Check(RunJobs(10, 1, {3, 6}, {}, ran) == "job 3" && ran.size() == 4, "the earlier of two failures is reported");
+
+	// Several threads: when a later job fails first, the earlier failure is still the one reported, and the jobs before
+	// it still run. Job 1 is slow and fails; job 2 fails at once.
+	for (int round = 0; round < 3; round++) {
+		ran.clear();
+		const std::string error = RunJobs(8, 4, {1, 2}, {{1, 60}}, ran);
+		Check(error == "job 1",
+		      "the lowest failing index is reported even if a later job failed first (got '" + error + "')");
+		Check(std::find(ran.begin(), ran.end(), 0) != ran.end() && std::find(ran.begin(), ran.end(), 1) != ran.end(),
+		      "the jobs before the failure ran");
+	}
+
+	// Several threads: after a failure early in a long list, the rest are not started
+	ran.clear();
+	const std::string error = RunJobs(100000, 4, {5}, {}, ran, 1);
+	Check(error == "job 5", "a failure in a long list is rethrown");
+	Check(ran.size() < 5000,
+	      "a long list stops soon after a failure (ran " + std::to_string(ran.size()) + " of 100000)");
+
+	// Several threads, no failure: every job runs exactly once
+	ran.clear();
+	Check(RunJobs(1000, 8, {}, {}, ran).empty() && ran.size() == 1000, "every job runs");
+	std::sort(ran.begin(), ran.end());
+	bool each_once = true;
+	for (size_t i = 0; i < ran.size(); i++) {
+		each_once = each_once && ran[i] == i;
+	}
+	Check(each_once, "no job runs twice");
+}
+
 static void CheckNumberSyntax() {
 	const auto percentile = [](const char *qualifier) {
 		IdxEntry e;
@@ -455,6 +550,7 @@ static void CheckSidecarPath() {
 }
 
 int main() {
+	CheckRunJobs();
 	CheckNumberSyntax();
 	CheckSidecarPath();
 	CheckLines();
