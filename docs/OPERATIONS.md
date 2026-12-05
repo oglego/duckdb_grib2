@@ -13,7 +13,10 @@ them is refused.
 
 The extension accepts NOAA-style wgrib2 `.idx` inventories. Entries such as `n.m`, which represent several fields in one
 message, are not supported. The reference time (`d=`) must be digits forming a real calendar date, and numbers must not
-carry leading spaces or a `+`; an inventory that breaks these rules is refused with the line number. If no sidecar is available, the file is scanned message by message; `search := ...` requires
+carry leading spaces or a `+`; an inventory that breaks these rules is refused with the line number. The percentile
+(`50% level`) and probability thresholds (`prob >12.7`) in a qualifier follow the same rule: a plain decimal, optionally
+negative and optionally with an exponent such as `1e-05`. Anything else (a leading space or `+`, hexadecimal, `nan`) is not
+read as a number, so `percentile` and the thresholds stay NULL and the qualifier text is kept as it is. If no sidecar is available, the file is scanned message by message; `search := ...` requires
 an available `.idx` inventory.
 
 ## Runtime settings
@@ -99,8 +102,11 @@ message, and its decoder is mutation-tested against the CI distribution's ecCode
 into this extension. Malformed inputs should generally produce an error, but a decoder crash cannot be ruled out; use
 trusted data when possible.
 
-For a URL with a query string, the extension appends `.idx` to the full URL, so a sidecar is generally not found and
-`search` is unavailable. Use `message := ...` to select by message number instead. Files without an `.idx` are scanned
+For an `http(s)://` URL with a query string, the extension puts `.idx` before the `?`, so
+`https://host/f.grib2?token=x` looks for `https://host/f.grib2.idx?token=x`. That finds the sidecar when the token covers
+more than one object (a container-level SAS token, for example). A signature that covers a single object, such as an S3
+presigned URL, does not carry over to the sidecar, so the server answers 403 and the file is read as having no `.idx`:
+`search` is then unavailable. Use `message := ...` to select by message number instead. Files without an `.idx` are scanned
 from the beginning. A truncated message, an empty file, and bytes left over after the last message (even one stray
 newline) are all errors, so a failed download cannot pass as a file with no data.
 

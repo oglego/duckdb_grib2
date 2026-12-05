@@ -21,6 +21,7 @@
 //! Deliberately free of DuckDB and ecCodes dependencies so it can be unit tested on its own
 //! (see test/cpp/idx_check.cpp).
 
+#include <cctype>
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
@@ -109,8 +110,16 @@ inline int IdxDaysInMonth(int64_t year, int64_t month) {
 }
 
 inline bool IdxParseDouble(const std::string &text, double &value) {
-	if (text.empty()) {
+	// Like IdxParseInt, refuse what strtod would quietly accept: leading white space, a leading "+", hexadecimal
+	// ("0x10") and "inf"/"nan" spellings. wgrib2 writes numbers with printf, so a plain decimal, optionally negative
+	// and optionally with an exponent ("1e-05", "1e+06"), is all an inventory holds.
+	if (text.empty() || !((text[0] >= '0' && text[0] <= '9') || text[0] == '-' || text[0] == '.')) {
 		return false;
+	}
+	for (const char c : text) {
+		if (!((c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E')) {
+			return false;
+		}
 	}
 	char *end = nullptr;
 	errno = 0;
@@ -120,6 +129,30 @@ inline bool IdxParseDouble(const std::string &text, double &value) {
 	}
 	value = parsed;
 	return true;
+}
+
+//! The path or URL of the .idx sidecar of a file. For an http(s) URL with a query string (a SAS token, a CDN or access
+//! token) the suffix goes before the '?', so that "https://host/f.grib2?token=x" gives
+//! "https://host/f.grib2.idx?token=x" and not "...?token=x.idx", which no server would have. Anything else, local
+//! paths and s3:// included, just gets ".idx" appended: a '?' there is part of the name. A signature that covers only
+//! one object (an S3 presigned URL) does not carry over to the sidecar; the server then answers 403 and the file is
+//! read as having no .idx.
+inline std::string IdxSidecarPath(const std::string &path) {
+	const auto starts_with_ignoring_case = [&path](const char *prefix) {
+		for (size_t i = 0; prefix[i] != '\0'; i++) {
+			if (i >= path.size() || std::tolower(static_cast<unsigned char>(path[i])) != prefix[i]) {
+				return false;
+			}
+		}
+		return true;
+	};
+	if (starts_with_ignoring_case("http://") || starts_with_ignoring_case("https://")) {
+		const size_t query = path.find('?');
+		if (query != std::string::npos) {
+			return path.substr(0, query) + ".idx" + path.substr(query);
+		}
+	}
+	return path + ".idx";
 }
 
 //! The end of an interval forecast: the 6 of "0-6 hour acc fcst", "0-6 hour max fcst" or "0-6 hour acc@(fcst,dt=1

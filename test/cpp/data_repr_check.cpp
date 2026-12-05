@@ -84,6 +84,24 @@ static void Put32(std::vector<uint8_t> &msg, size_t at, uint32_t value) {
 	}
 }
 
+//! Rebuilds a message from the sections of `base` named in `order` (a section number may be listed twice or left out),
+//! followed by the end section, with the total length fixed up.
+static std::vector<uint8_t> Assemble(const std::vector<uint8_t> &base, const std::vector<int> &order) {
+	std::vector<uint8_t> msg(base.begin(), base.begin() + 16);
+	for (const int number : order) {
+		const size_t start = FindSection(base, number);
+		if (start == 0) {
+			continue;
+		}
+		msg.insert(msg.end(), base.begin() + start, base.begin() + start + ReadBigEndian32(&base[start]));
+	}
+	msg.insert(msg.end(), {'7', '7', '7', '7'});
+	for (int b = 0; b < 8; b++) {
+		msg[8 + b] = static_cast<uint8_t>(static_cast<uint64_t>(msg.size()) >> (8 * (7 - b)));
+	}
+	return msg;
+}
+
 //! Rebuilds a message with a section 5 of template 5.0 (simple packing) and a section 7 of `payload_bytes` zero bytes,
 //! keeping sections 0-4 and 6 of `base`. Only the screen sees these messages, so the payload need not decode.
 static std::vector<uint8_t> BuildSimplePacked(const std::vector<uint8_t> &base, uint32_t values, uint8_t bits,
@@ -405,6 +423,39 @@ int main() {
 		Check(!Accepted(trailing, error), "a message with a section after its data section was accepted");
 		Check(error.find("after its data section") != std::string::npos,
 		      "unhelpful error for a section after the data section: " + error);
+	}
+	{ // The sections before the data representation come in the order 1, 2 (optional), 3, 4, 5, each once. ecCodes
+	  // accepts a swapped, repeated or missing grid section but then fails or reads the wrong keys.
+		const std::vector<uint8_t> single = ReadFile("fixtures/hrrr_msg90_csnow_simple_const.grib2");
+		Check(!single.empty() && FindSection(single, 2) == 0, "the single-field source has no local use section");
+		CheckAccepted(Assemble(single, {1, 3, 4, 5, 6, 7}), "the standard section order is valid: ");
+		CheckRefused(Assemble(single, {1, 4, 3, 5, 6, 7}), "sections 3 and 4 swapped",
+		             "section 4 cannot follow section 1");
+		CheckRefused(Assemble(single, {1, 3, 3, 4, 5, 6, 7}), "a repeated grid section",
+		             "section 3 cannot follow section 3");
+		CheckRefused(Assemble(single, {1, 3, 4, 4, 5, 6, 7}), "a repeated product section",
+		             "section 4 cannot follow section 4");
+		CheckRefused(Assemble(single, {1, 1, 3, 4, 5, 6, 7}), "a repeated identification section",
+		             "section 1 cannot follow section 1");
+		CheckRefused(Assemble(single, {1, 4, 5, 6, 7}), "a message with no grid section",
+		             "section 4 cannot follow section 1");
+		CheckRefused(Assemble(single, {1, 3, 5, 6, 7}), "a message with no product section",
+		             "section 5 cannot follow section 3");
+		CheckRefused(Assemble(single, {3, 4, 5, 6, 7}), "a message that does not start with section 1",
+		             "must start with the identification section");
+		CheckRefused(Assemble(single, {1, 3, 4, 6, 5, 7}), "a bitmap section before the data representation",
+		             "section 6 cannot follow section 4");
+		// A local use section (2) between 1 and 3 is allowed once, and nowhere else. The source has none, so borrow a
+		// small one by turning a copy of section 3 into section 2.
+		std::vector<uint8_t> local = Assemble(single, {1, 3, 3, 4, 5, 6, 7});
+		const size_t first3 = FindSection(local, 3);
+		local[first3 + 4] = 2;
+		CheckAccepted(local, "a local use section between 1 and 3 is valid: ");
+		std::vector<uint8_t> two_local = Assemble(single, {1, 3, 3, 3, 4, 5, 6, 7});
+		const size_t a = FindSection(two_local, 3);
+		two_local[a + 4] = 2;
+		two_local[a + ReadBigEndian32(&two_local[a]) + 4] = 2;
+		CheckRefused(two_local, "two local use sections", "section 2 cannot follow section 2");
 	}
 	{ // Only bitmap indicators 0 (explicit bitmap) and 255 (no bitmap) describe a complete single field. 254 (reuse)
 	  // and 1-253 (predefined) are ignored by ecCodes, which would then return unmasked values.

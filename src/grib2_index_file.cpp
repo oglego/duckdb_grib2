@@ -149,7 +149,7 @@ static void FillDetails(Grib2IndexRow &row, const MessageSummary &summary, const
 void IndexFile(FileSystem &fs, const std::string &path, bool use_idx, bool details, std::vector<Grib2IndexRow> &rows,
                bool verify_ends, ClientContext *context) {
 	const FileReader file(fs, path);
-	const std::string idx_path = path + ".idx";
+	const std::string idx_path = IdxSidecarPath(path);
 	// A zero-byte file is not a GRIB file with no messages: it is usually a download that failed, and an empty result
 	// would hide that
 	if (file.size == 0) {

@@ -443,6 +443,27 @@ inline bool CheckDataRepresentation(const uint8_t *data, size_t size, const Mess
 	return true;
 }
 
+//! Whether section `number` may come right after section `previous` (0 at the start of the message) on the way to the
+//! data representation section: 1, then an optional 2, then 3, 4 and 5, each once. Sections after the first field are
+//! checked separately in CheckDataRepresentation. ecCodes accepts other layouts (a repeated or swapped grid section, a
+//! missing grid section) but then fails or reads keys from the wrong section, so they are refused here instead.
+inline bool SectionMayFollow(int previous, int number) {
+	switch (previous) {
+	case 0:
+		return number == 1;
+	case 1:
+		return number == 2 || number == 3;
+	case 2:
+		return number == 3;
+	case 3:
+		return number == 4;
+	case 4:
+		return number == 5;
+	default:
+		return false;
+	}
+}
+
 //! Describe the first field of a message from a prefix of its bytes. Returns NEED_MORE with the number of bytes
 //! required when the prefix is too short; the caller may cap that at total_length once the indicator is known.
 inline SectionParseResult ParseMessageSections(const uint8_t *data, size_t size, MessageSummary &out, size_t &needed,
@@ -454,6 +475,7 @@ inline SectionParseResult ParseMessageSections(const uint8_t *data, size_t size,
 
 	size_t pos = 16;
 	bool seen_section1 = false;
+	int previous_section = 0;
 	while (true) {
 		if (pos + 5 > out.total_length) {
 			error = "the message ends before a data representation section";
@@ -473,6 +495,17 @@ inline SectionParseResult ParseMessageSections(const uint8_t *data, size_t size,
 			error = "section " + std::to_string(number) + " has an invalid length " + std::to_string(length);
 			return SectionParseResult::INVALID;
 		}
+		if (!SectionMayFollow(previous_section, number)) {
+			error = previous_section == 0
+			            ? "the message must start with the identification section (section 1), not section " +
+			                  std::to_string(number)
+			            : "section " + std::to_string(number) + " cannot follow section " +
+			                  std::to_string(previous_section) +
+			                  " (the sections before the data representation must be 1, 2 (optional), 3 and 4, "
+			                  "in that order, each once)";
+			return SectionParseResult::INVALID;
+		}
+		previous_section = number;
 		const bool wanted = number == 1 || number == 3 || number == 4 || number == 5;
 		if (wanted && size < pos + length) {
 			needed = pos + length;

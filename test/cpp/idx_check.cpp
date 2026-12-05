@@ -400,7 +400,63 @@ static void CheckSections() {
 	      "message missing section 3 before section 5 is rejected");
 }
 
+static void CheckNumberSyntax() {
+	const auto percentile = [](const char *qualifier) {
+		IdxEntry e;
+		e.qualifier = qualifier;
+		IdxAnalyze(e);
+		return e.percentile;
+	};
+	const auto bounds = [](const char *qualifier) {
+		IdxEntry e;
+		e.qualifier = qualifier;
+		IdxAnalyze(e);
+		return std::make_pair(e.threshold_lower, e.threshold_upper);
+	};
+	Check(percentile("50% level") && *percentile("50% level") == 50.0, "plain percentile");
+	Check(percentile("2.5% level") && *percentile("2.5% level") == 2.5, "decimal percentile");
+	Check(percentile("1e1% level") && *percentile("1e1% level") == 10.0, "exponent percentile");
+	Check(!percentile(" 50% level"), "percentile with a leading space is refused");
+	Check(!percentile("+5% level"), "percentile with a leading plus is refused");
+	Check(!percentile("0x10% level"), "hexadecimal percentile is refused");
+	Check(!percentile("nan% level") && !percentile("inf% level"), "nan and inf percentiles are refused");
+	Check(!percentile("5 0% level") && !percentile("5%% level") && !percentile("% level"),
+	      "malformed percentiles are refused");
+	Check(bounds("prob >12.7:prob fcst 255/255").first && *bounds("prob >12.7:prob fcst 255/255").first == 12.7,
+	      "lower bound");
+	Check(bounds("prob <-10").second && *bounds("prob <-10").second == -10.0, "negative upper bound");
+	Check(bounds("prob >1e-05").first && *bounds("prob >1e-05").first == 1e-05, "small bound written with an exponent");
+	Check(bounds("prob >1e+06").first && *bounds("prob >1e+06").first == 1e+06, "large bound written with an exponent");
+	Check(!bounds("prob >+5").first && !bounds("prob >+5").second, "bound with a leading plus is refused");
+	Check(!bounds("prob >0x10").first, "hexadecimal bound is refused");
+	Check(!bounds("prob >nan").first && !bounds("prob >inf").first, "nan and inf bounds are refused");
+	const auto both = bounds("prob >=1 <2");
+	Check(both.first && *both.first == 1.0 && both.second && *both.second == 2.0, "both bounds still parse");
+}
+
+static void CheckSidecarPath() {
+	Check(IdxSidecarPath("data/blend.t00z.core.f001.co.grib2") == "data/blend.t00z.core.f001.co.grib2.idx",
+	      "a local path gets .idx appended");
+	Check(IdxSidecarPath("s3://bucket/key.grib2") == "s3://bucket/key.grib2.idx", "an s3 path gets .idx appended");
+	Check(IdxSidecarPath("https://host/a/f.grib2") == "https://host/a/f.grib2.idx", "a plain URL gets .idx appended");
+	Check(IdxSidecarPath("https://host/a/f.grib2?sv=2024&sig=abc%3D") ==
+	          "https://host/a/f.grib2.idx?sv=2024&sig=abc%3D",
+	      "a URL with a query string gets .idx before the query");
+	Check(IdxSidecarPath("HTTP://host/f.grib2?x=1") == "HTTP://host/f.grib2.idx?x=1",
+	      "the scheme is matched ignoring case");
+	Check(IdxSidecarPath("https://host/f.grib2?") == "https://host/f.grib2.idx?", "an empty query string is kept");
+	Check(IdxSidecarPath("https://host/f.grib2?a=b?c") == "https://host/f.grib2.idx?a=b?c",
+	      "only the first question mark starts the query");
+	Check(IdxSidecarPath("local/what?.grib2") == "local/what?.grib2.idx",
+	      "a question mark in a local name is part of the name");
+	Check(IdxSidecarPath("s3://bucket/what?.grib2") == "s3://bucket/what?.grib2.idx",
+	      "a question mark in an s3 key is part of the key");
+	Check(IdxSidecarPath("http") == "http.idx" && IdxSidecarPath("") == ".idx", "short and empty paths are handled");
+}
+
 int main() {
+	CheckNumberSyntax();
+	CheckSidecarPath();
 	CheckLines();
 	CheckNbmIdx();
 	CheckMulti();
