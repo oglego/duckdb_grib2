@@ -1,5 +1,7 @@
 # DuckDB GRIB2 Extension
 
+🚧 WORK IN PROGRESS 🚧
+
 **Table of contents**
 
 - [What is this?](#what-is-this)
