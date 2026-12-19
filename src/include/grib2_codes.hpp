@@ -288,6 +288,15 @@ inline Grib2Grid MakeGrid(codes_handle *h, const char *function) {
 			                            ": the Lambert conformal standard parallels do not define a cone (Latin1 " +
 			                            std::to_string(spec.latin1) + ", Latin2 " + std::to_string(spec.latin2) + ")");
 		}
+		// Dx and Dy are lengths at LaD. The grid is built from them as lengths on the projection plane, which is only
+		// right where the projection has scale 1: at a standard parallel. Anywhere else the true spacing differs by the
+		// projection's scale factor (ecCodes makes the same assumption), so refuse rather than space the cells wrongly
+		if (std::fabs(spec.lad - spec.latin1) > 1e-6 && std::fabs(spec.lad - spec.latin2) > 1e-6) {
+			throw NotImplementedException(
+			    std::string(function) + ": the Lambert conformal grid length is given at LaD " +
+			    std::to_string(spec.lad) + ", which is not a standard parallel (Latin1 " + std::to_string(spec.latin1) +
+			    ", Latin2 " + std::to_string(spec.latin2) + "); that is not supported");
+		}
 	} else if (spec.type == "polar_stereographic") {
 		if (Grib2LongKey(h, "southPoleOnProjectionPlane", function) != 0) {
 			throw NotImplementedException(std::string(function) + ": south polar stereographic is not supported yet");

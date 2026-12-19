@@ -294,6 +294,12 @@ inline bool CheckDataRepresentation(const uint8_t *data, size_t size, const Mess
 			error = "the data representation, bitmap and data sections are out of order";
 			return false;
 		}
+		// Sections 1 to 4 describe the field and come before section 5. One after it is either a stray section or the
+		// start of another field's description; ecCodes cannot read such a message as one field
+		if (section5 && number < 5) {
+			error = "the message has a section 1 to 4 after its data representation section (sections out of order)";
+			return false;
+		}
 		if (number == 5 && !section5) {
 			section5 = data + pos;
 			section5_length = length;

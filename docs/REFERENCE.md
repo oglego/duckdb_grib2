@@ -40,7 +40,8 @@ against the `.idx` inventory text).
 | `query_lat`, `query_lon` | DOUBLE | `points` only: the point that was asked for. NULL for `bbox` and `all_cells`. |
 | `distance_km` | DOUBLE | `points` only: the great-circle distance from the requested point to the cell's centre, in kilometres. NULL for `bbox` and `all_cells`. |
 
-A point outside a message's grid produces no row for that message. Cells with no data (masked by a bitmap, or flagged
+A point outside a message's grid produces no row for that message. The edge is half a cell beyond the outermost cell
+centres, so a point just outside the centres still returns the edge cell; check `distance_km` if that matters. Cells with no data (masked by a bitmap, or flagged
 missing by complex packing) have `value` NULL, and a real value of 9999 is kept as 9999.
 
 ## `grib2_index`

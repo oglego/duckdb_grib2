@@ -423,6 +423,17 @@ int main() {
 		Check(!Accepted(trailing, error), "a message with a section after its data section was accepted");
 		Check(error.find("after its data section") != std::string::npos,
 		      "unhelpful error for a section after the data section: " + error);
+		// A description section (here 4) between the data representation and the bitmap, and between the bitmap and
+		// the data section. ecCodes cannot read these as one field, so they must not pass the screen
+		for (const size_t before : {s6, s7}) {
+			std::vector<uint8_t> stray(single.begin(), single.begin() + before);
+			stray.insert(stray.end(), single.begin() + s4, single.begin() + s4 + section_length(s4));
+			stray.insert(stray.end(), single.begin() + before, single.end());
+			set_total_length(stray);
+			error.clear();
+			Check(!Accepted(stray, error), "a message with section 4 after its data representation was accepted");
+			Check(error.find("out of order") != std::string::npos, "unhelpful error for a stray section 4: " + error);
+		}
 	}
 	{ // The sections before the data representation come in the order 1, 2 (optional), 3, 4, 5, each once. ecCodes
 	  // accepts a swapped, repeated or missing grid section but then fails or reads the wrong keys.

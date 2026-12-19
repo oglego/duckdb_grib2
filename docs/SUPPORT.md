@@ -35,7 +35,7 @@ that names the problem.
 
 | Grid | GRIB2 template | Status | Notes |
 |---|---|---|---|
-| Lambert conformal | 3.30 | ✅ | NBM CONUS, HRRR. |
+| Lambert conformal | 3.30 | ✅ | NBM CONUS, HRRR. 🔒 LaD must be one of the standard parallels (true for NBM and HRRR); otherwise Dx and Dy would need the projection's scale factor, so the grid is refused. |
 | Polar stereographic, north pole | 3.20 | ✅ | NBM Alaska. LaD must be above -90°. |
 | Mercator | 3.10 | ✅ | NBM Hawaii, Puerto Rico, Guam. Must span less than 180° of longitude. The orientation angle is ignored, as in ecCodes. |
 | Regular latitude/longitude | 3.0 | ❌ | Used by GFS and many global files. The biggest gap for new users. |

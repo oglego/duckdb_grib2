@@ -678,6 +678,13 @@ SELECT * FROM read_grib2('test/data/degenerate_lambert.grib2', points := [{'lat'
 ----
 do not define a cone
 
+# Dx and Dy are lengths at LaD. A Lambert grid whose LaD is not a standard parallel (LaD = 40, Latin1 = Latin2 = 38.5;
+# test/data/generate_lad_mismatch_lambert_sample.py) would need the projection's scale factor applied, so it is refused.
+statement error
+SELECT * FROM read_grib2('test/data/lad_mismatch_lambert.grib2', all_cells := true);
+----
+which is not a standard parallel
+
 # A message that holds two fields (test/data/generate_multi_field_sample.py) is refused: ecCodes decodes only the first one.
 statement error
 SELECT * FROM read_grib2('test/data/multi_field.grib2', all_cells := true);
