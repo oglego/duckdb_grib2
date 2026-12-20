@@ -34,6 +34,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <system_error>
 #include <unordered_set>
 #include <vector>
 
@@ -459,8 +460,7 @@ void FillPrefetch(Grib2ReadGlobalState &state) {
 			}
 			shared = state.reader;
 		}
-		fetch.bytes = std::async(state.fetch_policy, [fs, shared, path = row.file_path, offset = row.byte_offset,
-		                                              length = row.byte_length]() {
+		auto fetch_task = [fs, shared, path = row.file_path, offset = row.byte_offset, length = row.byte_length]() {
 			if (shared) {
 				return shared->ReadAt(offset, length);
 			}
@@ -468,7 +468,16 @@ void FillPrefetch(Grib2ReadGlobalState &state) {
 			// to rely on
 			const FileReader reader(*fs, path);
 			return reader.ReadAt(offset, length);
-		});
+		};
+		try {
+			fetch.bytes = std::async(state.fetch_policy, fetch_task);
+		} catch (const std::system_error &) {
+			// If the OS refuses to start a background thread, run the fetch on the scanning thread when needed
+			if (state.fetch_policy == std::launch::deferred) {
+				throw;
+			}
+			fetch.bytes = std::async(std::launch::deferred, std::move(fetch_task));
+		}
 		state.pending_bytes += row.byte_length;
 		state.pending.push_back(std::move(fetch));
 	}

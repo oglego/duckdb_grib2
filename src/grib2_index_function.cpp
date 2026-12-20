@@ -52,6 +52,10 @@ struct Grib2IndexBindData : public TableFunctionData {
 };
 
 struct Grib2IndexGlobalState : public GlobalTableFunctionState {
+	FileSystem *fs = nullptr;
+	std::vector<std::string> paths;
+	idx_t next_path = 0;
+	idx_t io_threads = 1;
 	std::vector<Grib2IndexRow> rows;
 	idx_t position = 0;
 };
@@ -119,23 +123,43 @@ unique_ptr<GlobalTableFunctionState> Grib2IndexInit(ClientContext &context, Tabl
 	auto &fs = FileSystem::GetFileSystem(context);
 	auto files = fs.GlobFiles(bind_data.pattern, FileGlobOptions::DISALLOW_EMPTY);
 	std::sort(files.begin(), files.end(), [](const OpenFileInfo &a, const OpenFileInfo &b) { return a.path < b.path; });
-	std::vector<std::string> paths;
+	state->fs = &fs;
+	state->io_threads = Grib2IoThreads(context);
+	state->paths.reserve(files.size());
 	for (const auto &file : files) {
-		paths.push_back(file.path);
-	}
-	// Several files at once: for remote files the time is round trips, not CPU
-	for (auto &rows :
-	     IndexFiles(fs, paths, bind_data.use_idx, bind_data.details, true, Grib2IoThreads(context), &context)) {
-		for (auto &row : rows) {
-			state->rows.push_back(std::move(row));
-		}
+		state->paths.push_back(file.path);
 	}
 	return state;
 }
 
 void Grib2IndexScan(ClientContext &context, TableFunctionInput &data, DataChunk &output) {
+	auto &bind_data = data.bind_data->Cast<Grib2IndexBindData>();
 	auto &state = data.global_state->Cast<Grib2IndexGlobalState>();
+	while (state.position >= state.rows.size() && state.next_path < state.paths.size()) {
+		context.InterruptCheck();
+		state.rows.clear();
+		state.position = 0;
+		// Index one batch of up to grib2_io_threads files at a time so large globs do not hold every file's index in
+		// memory at once and LIMIT queries stop early
+		const idx_t batch_count = MinValue<idx_t>(state.io_threads, state.paths.size() - state.next_path);
+		std::vector<std::string> batch;
+		batch.reserve(batch_count);
+		for (idx_t i = 0; i < batch_count; i++) {
+			batch.push_back(state.paths[state.next_path + i]);
+		}
+		state.next_path += batch_count;
+		for (auto &rows :
+		     IndexFiles(*state.fs, batch, bind_data.use_idx, bind_data.details, true, state.io_threads, &context)) {
+			for (auto &row : rows) {
+				state.rows.push_back(std::move(row));
+			}
+		}
+	}
 	const idx_t count = MinValue<idx_t>(STANDARD_VECTOR_SIZE, state.rows.size() - state.position);
+	if (count == 0) {
+		output.SetChildCardinality(0);
+		return;
+	}
 	{
 		// One writer per column, in the order declared in the bind function
 		idx_t c = 0;
@@ -201,6 +225,10 @@ void Grib2IndexScan(ClientContext &context, TableFunctionInput &data, DataChunk 
 		}
 	}
 	state.position += count;
+	if (state.position >= state.rows.size()) {
+		state.rows.clear();
+		state.position = 0;
+	}
 	output.SetChildCardinality(count);
 }
 

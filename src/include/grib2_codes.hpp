@@ -43,10 +43,26 @@ using CodesHandlePtr = std::unique_ptr<codes_handle, CodesHandleDeleter>;
 inline optional<std::string> Grib2OptionalString(codes_handle *handle, const char *key) {
 	char buffer[256];
 	size_t length = sizeof(buffer);
-	if (codes_get_string(handle, key, buffer, &length) != CODES_SUCCESS) {
+	int rc = codes_get_string(handle, key, buffer, &length);
+	if (rc == CODES_SUCCESS) {
+		return std::string(buffer);
+	}
+	if (rc != CODES_BUFFER_TOO_SMALL) {
 		return optional<std::string>();
 	}
-	return std::string(buffer);
+	if (codes_get_length(handle, key, &length) != CODES_SUCCESS || length == 0) {
+		return optional<std::string>();
+	}
+	std::string out(length, '\0');
+	if (codes_get_string(handle, key, &out[0], &length) != CODES_SUCCESS) {
+		return optional<std::string>();
+	}
+	// ecCodes writes a null-terminated string and sets length to include the terminator
+	const size_t nul = out.find('\0');
+	if (nul != std::string::npos) {
+		out.resize(nul);
+	}
+	return out;
 }
 
 //! The value of an integer key, or nothing when the key is missing
